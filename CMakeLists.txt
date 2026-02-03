@@ -25,30 +25,28 @@ find_package(Boost REQUIRED COMPONENTS filesystem system)
 # ONNX Runtime GPU (manual)
 # ---------------------
 set(ONNXRUNTIME_INCLUDE_DIR "C:/vcpkg/installed/x64-windows/include")
-set(ONNXRUNTIME_LIB_DIR "C:/vcpkg/installed/x64-windows/lib")  # change to 'bin' if DLL
+set(ONNXRUNTIME_LIB_DIR "C:/vcpkg/installed/x64-windows/lib")
 
-# Include headers
-include_directories(${ONNXRUNTIME_INCLUDE_DIR})
-
-# List of ONNX Runtime libraries (GPU)
 set(ONNXRUNTIME_LIBS
     "${ONNXRUNTIME_LIB_DIR}/onnxruntime.lib"
     "${ONNXRUNTIME_LIB_DIR}/onnxruntime_providers_cuda.lib"
-    "${ONNXRUNTIME_LIB_DIR}/onnxruntime_providers_shared.lib"  # optional but recommended for GPU
+    "${ONNXRUNTIME_LIB_DIR}/onnxruntime_providers_shared.lib"
 )
 
 # ---------------------
 # Source Files
 # ---------------------
 file(GLOB_RECURSE PROJECT_SOURCES
-    "src/*.cpp"
+    "${CMAKE_SOURCE_DIR}/src/*.cpp"
 )
 
 file(GLOB_RECURSE PROJECT_HEADERS
-    "include/*.h"
+    "${CMAKE_SOURCE_DIR}/include/*.h"
 )
 
+# ---------------------
 # Create the executable
+# ---------------------
 add_executable(${PROJECT_NAME} ${PROJECT_SOURCES} ${PROJECT_HEADERS})
 
 # ---------------------
@@ -57,6 +55,8 @@ add_executable(${PROJECT_NAME} ${PROJECT_SOURCES} ${PROJECT_HEADERS})
 target_include_directories(${PROJECT_NAME} PRIVATE
     ${OpenCV_INCLUDE_DIRS}
     ${Boost_INCLUDE_DIRS}
+    "${CMAKE_SOURCE_DIR}/include"
+    "${ONNXRUNTIME_INCLUDE_DIR}"
 )
 
 # ---------------------
@@ -70,7 +70,7 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
 )
 
 # ---------------------
-# Optional: Copy DLLs if using dynamic ONNX Runtime
+# Copy ONNX Runtime DLLs if needed
 # ---------------------
 file(GLOB ONNXRUNTIME_DLLS "${ONNXRUNTIME_LIB_DIR}/*.dll")
 foreach(dll ${ONNXRUNTIME_DLLS})
@@ -80,12 +80,15 @@ foreach(dll ${ONNXRUNTIME_DLLS})
 endforeach()
 
 # ---------------------
-# Optional: Output folder for the exe
+# Output folder
 # ---------------------
 set_target_properties(${PROJECT_NAME} PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
 )
 
+# ---------------------
+# Debug info
+# ---------------------
 message(STATUS "OpenCV includes: ${OpenCV_INCLUDE_DIRS}")
 message(STATUS "Boost includes: ${Boost_INCLUDE_DIRS}")
 message(STATUS "ONNX Runtime include: ${ONNXRUNTIME_INCLUDE_DIR}")
