@@ -1,154 +1,92 @@
-cmake_minimum_required(VERSION 3.10)
-project(AdvImageProcessing VERSION 1.0 LANGUAGES CXX)
+cmake_minimum_required(VERSION 3.18)
+project(ArchImgProc LANGUAGES CXX)
 
-set(CMAKE_CXX_STANDARD 14)
+# ---------------------
+# Settings
+# ---------------------
+set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-# Windows-specific settings
-if(MSVC)
-    add_compile_options(/W3)
-    add_definitions(-D_CRT_SECURE_NO_WARNINGS)
-    set(CMAKE_WINDOWS_EXPORT_ALL_SYMBOLS ON)
+# ---------------------
+# vcpkg toolchain
+# ---------------------
+if(NOT DEFINED CMAKE_TOOLCHAIN_FILE)
+    message(STATUS "Using vcpkg toolchain")
+    set(CMAKE_TOOLCHAIN_FILE "C:/vcpkg/scripts/buildsystems/vcpkg.cmake" CACHE STRING "")
 endif()
 
-# =============================================================================
-# Find Required Packages
-# =============================================================================
-
-# Find OpenCV
+# ---------------------
+# Find Packages
+# ---------------------
 find_package(OpenCV REQUIRED)
-if(OpenCV_FOUND)
-    message(STATUS "OpenCV version: ${OpenCV_VERSION}")
-    message(STATUS "OpenCV include dirs: ${OpenCV_INCLUDE_DIRS}")
-endif()
-
-# Find Boost
 find_package(Boost REQUIRED COMPONENTS filesystem system)
-if(Boost_FOUND)
-    message(STATUS "Boost version: ${Boost_VERSION}")
-    message(STATUS "Boost include dirs: ${Boost_INCLUDE_DIRS}")
-endif()
 
-# ONNX Runtime
-set(ONNXRUNTIME_ROOT "" CACHE PATH "Path to ONNX Runtime installation")
+# ---------------------
+# ONNX Runtime GPU (manual)
+# ---------------------
+set(ONNXRUNTIME_INCLUDE_DIR "C:/vcpkg/installed/x64-windows/include")
+set(ONNXRUNTIME_LIB_DIR "C:/vcpkg/installed/x64-windows/lib")  # change to 'bin' if DLL
 
-if(NOT ONNXRUNTIME_ROOT)
-    message(WARNING "ONNXRUNTIME_ROOT not set. Please set it to your ONNX Runtime installation path.")
-else()
-    set(ONNXRUNTIME_INCLUDE_DIRS "${ONNXRUNTIME_ROOT}/include")
-    
-    if(WIN32)
-        set(ONNXRUNTIME_LIB "${ONNXRUNTIME_ROOT}/lib/onnxruntime.lib")
-        set(ONNXRUNTIME_DLL "${ONNXRUNTIME_ROOT}/lib/onnxruntime.dll")
-    elseif(APPLE)
-        set(ONNXRUNTIME_LIB "${ONNXRUNTIME_ROOT}/lib/libonnxruntime.dylib")
-    else()
-        set(ONNXRUNTIME_LIB "${ONNXRUNTIME_ROOT}/lib/libonnxruntime.so")
-    endif()
-    
-    if(EXISTS ${ONNXRUNTIME_LIB})
-        message(STATUS "ONNX Runtime found: ${ONNXRUNTIME_LIB}")
-    else()
-        message(WARNING "ONNX Runtime library not found at: ${ONNXRUNTIME_LIB}")
-    endif()
-endif()
+# Include headers
+include_directories(${ONNXRUNTIME_INCLUDE_DIR})
 
-# =============================================================================
+# List of ONNX Runtime libraries (GPU)
+set(ONNXRUNTIME_LIBS
+    "${ONNXRUNTIME_LIB_DIR}/onnxruntime.lib"
+    "${ONNXRUNTIME_LIB_DIR}/onnxruntime_providers_cuda.lib"
+    "${ONNXRUNTIME_LIB_DIR}/onnxruntime_providers_shared.lib"  # optional but recommended for GPU
+)
+
+# ---------------------
+# Source Files
+# ---------------------
+file(GLOB_RECURSE PROJECT_SOURCES
+    "src/*.cpp"
+)
+
+file(GLOB_RECURSE PROJECT_HEADERS
+    "include/*.h"
+)
+
+# Create the executable
+add_executable(${PROJECT_NAME} ${PROJECT_SOURCES} ${PROJECT_HEADERS})
+
+# ---------------------
 # Include Directories
-# =============================================================================
-
-include_directories(
-    ${CMAKE_SOURCE_DIR}/include
+# ---------------------
+target_include_directories(${PROJECT_NAME} PRIVATE
     ${OpenCV_INCLUDE_DIRS}
     ${Boost_INCLUDE_DIRS}
-    ${ONNXRUNTIME_INCLUDE_DIRS}
 )
 
-# =============================================================================
-# Source Files
-# =============================================================================
-
-set(CORE_SOURCES
-    src/SplitImg.cpp
-    src/DatasetSplitter.cpp
-    src/YamlCreator.cpp
-    src/YoloTiledDetector.cpp
-)
-
-set(CORE_HEADERS
-    include/SplitImg.h
-    include/DatasetSplitter.h
-    include/YamlCreator.h
-    include/YoloTiledDetector.h
-)
-
-# =============================================================================
-# Create Library
-# =============================================================================
-
-add_library(AdvImageProcessing STATIC ${CORE_SOURCES} ${CORE_HEADERS})
-
-target_link_libraries(AdvImageProcessing
+# ---------------------
+# Link Libraries
+# ---------------------
+target_link_libraries(${PROJECT_NAME} PRIVATE
     ${OpenCV_LIBS}
-    ${Boost_LIBRARIES}
-    ${ONNXRUNTIME_LIB}
+    Boost::filesystem
+    Boost::system
+    ${ONNXRUNTIME_LIBS}
 )
 
-# =============================================================================
-# Executables
-# =============================================================================
-
-# Main application
-add_executable(image_processor src/main.cpp)
-target_link_libraries(image_processor AdvImageProcessing)
-
-# Split image utility
-add_executable(split_image examples/split_image_example.cpp)
-target_link_libraries(split_image AdvImageProcessing)
-
-# Dataset splitter utility
-add_executable(dataset_splitter examples/dataset_splitter_example.cpp)
-target_link_libraries(dataset_splitter AdvImageProcessing)
-
-# YAML creator utility
-add_executable(yaml_creator examples/yaml_creator_example.cpp)
-target_link_libraries(yaml_creator AdvImageProcessing)
-
-# YOLO tiled detection
-add_executable(yolo_tiled examples/yolo_tiled_example.cpp)
-target_link_libraries(yolo_tiled AdvImageProcessing)
-
-# Batch processing
-add_executable(yolo_batch examples/yolo_batch_example.cpp)
-target_link_libraries(yolo_batch AdvImageProcessing)
-
-# =============================================================================
-# Copy ONNX Runtime DLL to output directory (Windows only)
-# =============================================================================
-
-if(WIN32 AND EXISTS ${ONNXRUNTIME_DLL})
-    add_custom_command(TARGET yolo_tiled POST_BUILD
+# ---------------------
+# Optional: Copy DLLs if using dynamic ONNX Runtime
+# ---------------------
+file(GLOB ONNXRUNTIME_DLLS "${ONNXRUNTIME_LIB_DIR}/*.dll")
+foreach(dll ${ONNXRUNTIME_DLLS})
+    add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
-        ${ONNXRUNTIME_DLL}
-        $<TARGET_FILE_DIR:yolo_tiled>
-    )
-    add_custom_command(TARGET yolo_batch POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-        ${ONNXRUNTIME_DLL}
-        $<TARGET_FILE_DIR:yolo_batch>
-    )
-endif()
+        "${dll}" $<TARGET_FILE_DIR:${PROJECT_NAME}>)
+endforeach()
 
-# =============================================================================
-# Print Configuration Summary
-# =============================================================================
+# ---------------------
+# Optional: Output folder for the exe
+# ---------------------
+set_target_properties(${PROJECT_NAME} PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
+)
 
-message(STATUS "")
-message(STATUS "=== Configuration Summary ===")
-message(STATUS "Build type: ${CMAKE_BUILD_TYPE}")
-message(STATUS "C++ Standard: ${CMAKE_CXX_STANDARD}")
-message(STATUS "OpenCV: ${OpenCV_VERSION}")
-message(STATUS "Boost: ${Boost_VERSION}")
-message(STATUS "ONNX Runtime: ${ONNXRUNTIME_ROOT}")
-message(STATUS "============================")
-message(STATUS "")
+message(STATUS "OpenCV includes: ${OpenCV_INCLUDE_DIRS}")
+message(STATUS "Boost includes: ${Boost_INCLUDE_DIRS}")
+message(STATUS "ONNX Runtime include: ${ONNXRUNTIME_INCLUDE_DIR}")
+message(STATUS "ONNX Runtime libs: ${ONNXRUNTIME_LIBS}")
