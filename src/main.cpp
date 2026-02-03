@@ -57,8 +57,8 @@ void RunModel() {
     namespace fs = boost::filesystem;
 
     // Single image configuration
-    std::string model_path = "best.onnx";
-    std::string input_image = "input_images/tk02.png";  // Single image path
+    std::string model_path = "C:/Users/nsdev/source/repos/opencv003/data/models/best.onnx";
+    std::string input_image = "C:/Users/nsdev/source/repos/opencv003/input_images/tk02.png";  // Single image path
     std::string output_dir = "output";
     int tile_size = 512;
     float conf = 0.1f;
